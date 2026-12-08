@@ -42,17 +42,17 @@ The installer backs up files it replaces, installs the agents, plugins, helpers,
 
 | Agent | Job | Writes |
 |---|---|---|
-| `mastermind` | Sizes the job, plans, dispatches, tracks state | State and handoff files |
-| `planner` | Ordered plan with acceptance criteria | `PLAN.md` |
-| `coder` | Implements one task at a time | Source and test files |
-| `tester` | Reruns tests, build, and static analysis | Test files only |
-| `debugger` | Finds the root cause before fixing | Source files |
-| `critic` | Scores correctness, maintainability, consistency, security | Nothing |
-| `designer` | UI/UX spec and implemented-UI review | Design specs |
-| `copywriter` | README, changelog, in-app strings | Text files only |
-| `explorer` | Maps the repo, files, dependencies, constraints | Nothing |
-| `code-reviewer` | Reviews the actual diff for regressions and architecture breaks | Nothing |
-| `archiver` | Commits, secret scan, session log, PRs | Git and log files |
+| `mastermind` (M.A.X.I.M.) | Sizes the job, plans, dispatches, tracks state | State and handoff files |
+| `planner` (S.T.R.A.T.E.G.I.S.T.) | Ordered plan with acceptance criteria | `PLAN.md` |
+| `coder` (C.I.P.H.E.R.) | Implements one task at a time | Source and test files |
+| `tester` (V.A.L.I.D.A.T.O.R.) | Reruns tests, build, and static analysis | Test files only |
+| `debugger` (P.A.T.C.H.) | Finds the root cause before fixing | Source files |
+| `critic` (J.U.D.G.E.) | Scores correctness, maintainability, consistency, security | Nothing |
+| `designer` (S.T.Y.L.I.S.T.) | UI/UX spec and implemented-UI review | Design specs |
+| `copywriter` (I.N.K.) | README, changelog, in-app strings | Text files only |
+| `explorer` (S.C.O.U.T.) | Maps the repo, files, dependencies, constraints | Nothing |
+| `code-reviewer` (G.U.A.R.D.) | Reviews the actual diff for regressions and architecture breaks | Nothing |
+| `archiver` (L.O.G.) | Commits, secret scan, session log, PRs | Git and log files |
 | `security-reviewer` | Audits the diff for secrets, injection, unsafe IO, auth gaps | Nothing |
 | `final-verifier` | Reruns acceptance commands against the original request | Nothing |
 | `ui-reviewer` | Checks screenshots and the implemented UI against the spec | Nothing |
@@ -121,3 +121,7 @@ docs/               architecture, operations, troubleshooting
 ## License
 
 MIT. See [LICENSE](LICENSE). The bundled `stop-slop` skill is MIT and keeps its own attribution.
+
+---
+
+P.S. The capitals in the roles table are backronyms. M.A.X.I.M. is Master Agent for Xecutive Intelligence & Management; S.T.R.A.T.E.G.I.S.T. is Systematic Task Roadmap & Action Tactician for Execution, Goals, Insights, & Sequenced Tracking; C.I.P.H.E.R. is Code Implementation & Programming Hierarchy Engine for Runtime; V.A.L.I.D.A.T.O.R. is Verification & Automated Logic Inspection Device for Accuracy & Test Output Review; P.A.T.C.H. is Programmatic Analyzer for Troubleshooting & Code Healing; J.U.D.G.E. is Justified Unit & Design Guardian Evaluator; S.T.Y.L.I.S.T. is Surface Token & You-Centered Layout Interface System Transformer; I.N.K. is Information, Narrative, & Knowledge-Crafter; S.C.O.U.T. is Search, Context, Overview, & Unstructured Terrain-Gatherer; G.U.A.R.D. is Git-level Unit & Architecture Refinement Directive; L.O.G. is Local Output & Global-Memory Saver.
