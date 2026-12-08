@@ -1,123 +1,123 @@
 # TBRN-OPENCODE
 
-**TBRN-OPENCODE-V2** — a multi-agent orchestration layer for OpenCode v2.2.0.
+Multi-agent orchestration for OpenCode V2.
 
-One primary agent (**M.A.X.I.M.**) sizes every job and dispatches specialist subagents through per-role model failover ladders. Free models rate-limit, so the ladder retries once, cools the failing model down for ~10 minutes, and moves to the next rung.
+One primary agent sizes each job, writes a plan, and hands the work to specialist subagents. Every role has a model fallback ladder. A rate-limited or broken model cools down for ten minutes and the next rung takes over. Independent reviewers check the result before the work is called done.
 
-> **Start here:** [SETUP.md](SETUP.md) — credentials, install, verification, troubleshooting.
+Tested with OpenCode 2.4.x.
 
-## The Team (Marvel codenames in descriptions; internal IDs unchanged)
+## Quick start
 
-| Agent | Codename | Role |
-|-------|----------|------|
-| `mastermind` | **M.A.X.I.M.** — Master Agent for Xecutive Intelligence & Management | Only primary agent (Tab). Sizes jobs, dispatches one subagent at a time, runs the ladder, keeps state. |
-| `planner` | **S.T.R.A.T.E.G.I.S.T.** — Systematic Task Roadmap & Action Tactician for Execution, Goals, Insights, & Sequenced Tracking | Read-only analyst. Writes ordered task plans; never product code. |
-| `coder` | **C.I.P.H.E.R.** — Code Implementation & Programming Hierarchy Engine for Runtime | Implements features, refactors, fixes with known root cause. |
-| `tester` | **V.A.L.I.D.A.T.O.R.** — Verification & Automated Logic Inspection Device for Accuracy & Test Output Review | Runs tests, builds, static analysis. Edits test files only. |
-| `debugger` | **P.A.T.C.H.** — Programmatic Analyzer for Troubleshooting & Code Healing | Root cause before fix. Max 3 debug loops per issue. |
-| `critic` | **J.U.D.G.E.** — Justified Unit & Design Guardian Evaluator | Scores work /10, read-only. Pass = 9/10. Max 3 rounds. |
-| `designer` | **S.T.Y.L.I.S.T.** — Surface Token & You-Centered Layout Interface System Transformer | UI/UX specs and implemented-UI review. Reads screenshots. |
-| `copywriter` | **I.N.K.** — Information, Narrative, & Knowledge-Crafter | User-facing text only (`*.md`, `*.txt`, `*.arb`). |
-| `explorer` | **S.C.O.U.T.** — Search, Context, Overview, & Unstructured Terrain-Gatherer | Read-only repository investigation. Replaces built-in `explore`. |
-| `code-reviewer` | **G.U.A.R.D.** — Git-level Unit & Architecture Refinement Directive | Independent diff review. Read-only. |
-| `archiver` | **L.O.G.** — Local Output & Global-Memory Saver | Conventional commits, secret scan, session log. Mandatory before commits. |
-| `security-reviewer` | — | Diff audit: secrets, injection, unsafe IO, authz gaps. Read-only. |
-| `final-verifier` | — | Runs acceptance commands itself. Edit access denied. |
-| `ui-reviewer` | — | Screenshots and implemented UI against the design spec. |
-| `general` | — | Multi-step work that fits no other role. |
-
-## Rungs & Visibility
-
-`chains.json` assigns 3 or 4 models per role. `scripts/gen-fallbacks.py` generates:
-- `<role>.md` (base), `<role>-2.md`, `<role>-3.md`, `<role>-last.md`
-- 3-rung roles (`security-reviewer`, `final-verifier`, `ui-reviewer`, `general`) have no `-3`
-
-**55 agents total**: 10 × 4 rungs + 5 × 3 rungs  
-**18 visible**: 15 base rungs + mastermind's 3 fallbacks (primary, switched with Tab)  
-**38 hidden**: dispatched by id only after the previous rung fails  
-Never hand-edit generated files — edit `chains.json` and re-run the generator.  
-Generated agents live in `config/live/agents/` (source of truth for installer).
-
-## Dispatch & Ladder
-
-- M.A.X.I.M. dispatches **one subagent at a time** via the `subagent` tool (v2.2.0 name).
-- Its frontmatter carries `permission.subagent`: `"*": deny` first, then the 14 role ids + `*-2/3/last` globs. Last matching rule wins.
-- On failure (429, timeout, empty, 5xx, garbage): retry once → mark model down 10 min in `lib/model-health.json` → next rung.
-- After a role's rungs: global `last_resort` chain (3 models) → mastermind takeover.
-- If mastermind's chain fails: writes `HANDOFF.md` and pauses.
-- Caps: 3 debug loops/issue, 3 critic rounds (pass=9). Critic must differ by family from every model in `author_models` (Nemotron NIM/Zen = one family).
-- Every dispatch logged by `lib/log-rung.py`; failed chains recorded by `lib/log-agent-issue.py`.
-
-## Config Surface (v2.x native keys)
-
-| Key | Purpose |
-|-----|---------|
-| `plugins` | V2 key. Pins Superpowers v7.0.1. Local plugins (`plugins/*.js`) auto-load from `~/.config/opencode/plugins/`. |
-| `agents.explore.disabled` | Disables built-in `explore`; `explorer` replaces it. |
-| `color: "#RRGGBB"` | Required by v2.2.0 on every agent; theme names dropped. |
-| `permission.subagent` | Mastermind whitelist (deny-first, last-match-wins). |
-| `chains.json` | Single source of truth for every role's chain. `opencode-go/*` primary lane, free/external overflow. The critic chain is vision-capable (glm/mimo/deepseek + a free VL floor); `ladder.py --pick-critic` skips any rung whose family matches the actual author. |
-
-## Where Colors Appear
-
-Agent `color: "#RRGGBB"` (in frontmatter) renders in:
-- **Tab agent picker** — press Tab in OpenCode TUI to switch primary agents (M.A.X.I.M. rungs)
-- **Task tool list** — when the mastermind dispatches subagents
-
-**Not in `@` menu** — OpenCode v2.2.0 shows only agent IDs in `@` autocomplete (no descriptions, no colors). Core limitation.
-
-## Notifications & Archiver
-
-- **V2 plugins** (`plugins/`) — auto-loaded from `~/.config/opencode/plugins/`:
-  - `session-archive.js` → spawns `lib/session-archive.py` on terminal execution
-    events (`session.execution.succeeded/.failed/.interrupted`; `session.idle` is
-    a dead legacy name in v2.2.5) → Markdown transcript + commit + push.
-  - `agent-finished.js` → spawns `lib/agent-finished-notify.py` → desktop
-    notification when a **subagent** finishes (`AGENT_NOTIFY_ALL=1` includes
-    top-level; `AGENT_NOTIFY=0` disables).
-- **cc-alerts** (`lib/cc-alerts.py`, `lib/driver.py`) — ntfy.sh push notifications on session end/handoff
-- **Archiver agent** (`L.O.G.`) — conventional commits, secret-scan, PR creation via `gh`
-
-## Browser / Web
-
-**Not enabled.** Built-in browser skill explicitly denied (`"browser": "*": "deny"` in all agent permissions). Use `websearch` tool or custom skill if needed.
-
-## Install
+Requirements: OpenCode V2, bash, Python 3.10+, git. `jq` is optional.
 
 ```bash
-./install/install.sh --dry-run   # preview
-./install/install.sh             # install with confirmation
-./install/install.sh --force     # skip prompts
+git clone https://github.com/tbrnsb/TBRN-OPENCODE.git
+cd TBRN-OPENCODE
+./install/install.sh --dry-run   # preview every change
+./install/install.sh             # install
 ```
 
-Installs `config/live/{opencode.json,chains.json,AGENTS.md,orchestrator-policy.json}` + all `config/live/agents/*.md` into `~/.config/opencode`, the plugin helper scripts into `~/.local/bin`, the agent runtime helpers (health, log-rung, log-agent-issue, secret-scan, cc-alerts, ladder, generator) into `~/.config/opencode/lib`, and the `opencode-ladder` / `opencode-gen-agents` wrappers. `--with-units` also installs and enables the cc-alerts systemd timer. An existing `provider-routes.json` is **never** overwritten (the template lands beside it as `provider-routes.example.json`); `--config-dir` overrides the target.
+The installer backs up files it replaces, installs the agents, plugins, helpers, and skills, then runs a drift check. Start OpenCode and press Tab to select `mastermind`.
 
-Post-install verification is real: it runs `gen-fallbacks --check` and a ladder dry-run, and fails loudly if either breaks.
+## What you get
 
-## Tests
+- **15 roles, 55 agent files.** Ten roles have four rungs, five roles have three.
+- **Model ladders.** A failed rung retries once, marks the model down for ten minutes, then moves on. When a role runs out of rungs, a global fallback chain runs before the mastermind takes over.
+- **Independent verification.** The tester reruns every command. The critic scores the work on correctness, maintainability, consistency, and security. A score below 9/10 sends it back. The final verifier runs the acceptance commands itself.
+- **Project-local state.** Each project keeps its own `.orchestrator/STATE.md`. No shared global state file.
+- **Hard step budgets.** A subagent that reaches its cap writes a checkpoint and stops. The mastermind continues in a fresh session instead of growing one huge context.
+- **Archive and notification plugins.** A plugin saves every session to a private git repo and notifies you when a subagent finishes. Both are plain local scripts. Remove them if you do not want them.
+- **Skills.** `tbrn` for the workflow and `stop-slop` for prose, both installed with the config.
+
+## How a job runs
+
+1. `mastermind` reads the request, inspects the repository, and decides which roles the job needs.
+2. `planner` writes `PLAN.md` with ordered tasks, files, acceptance criteria, and risks.
+3. `mastermind` dispatches one subagent at a time. Parallel dispatch stays off: free tiers rate-limit, and one job per branch stays easy to review.
+4. A failure moves down the role's ladder. Success returns a report to the mastermind, which updates `.orchestrator/STATE.md`.
+5. `tester`, `critic`, `final-verifier`, and the focused reviewers check the result. A critic score alone never finishes the job.
+6. `archiver` stages the commit, scans the diff for secrets, writes the session log, and commits. It never force-pushes.
+
+## Roles
+
+| Agent | Job | Writes |
+|---|---|---|
+| `mastermind` | Sizes the job, plans, dispatches, tracks state | State and handoff files |
+| `planner` | Ordered plan with acceptance criteria | `PLAN.md` |
+| `coder` | Implements one task at a time | Source and test files |
+| `tester` | Reruns tests, build, and static analysis | Test files only |
+| `debugger` | Finds the root cause before fixing | Source files |
+| `critic` | Scores correctness, maintainability, consistency, security | Nothing |
+| `designer` | UI/UX spec and implemented-UI review | Design specs |
+| `copywriter` | README, changelog, in-app strings | Text files only |
+| `explorer` | Maps the repo, files, dependencies, constraints | Nothing |
+| `code-reviewer` | Reviews the actual diff for regressions and architecture breaks | Nothing |
+| `archiver` | Commits, secret scan, session log, PRs | Git and log files |
+| `security-reviewer` | Audits the diff for secrets, injection, unsafe IO, auth gaps | Nothing |
+| `final-verifier` | Reruns acceptance commands against the original request | Nothing |
+| `ui-reviewer` | Checks screenshots and the implemented UI against the spec | Nothing |
+| `general` | Multi-step work that fits no other role | Per task |
+
+## Configure models
+
+The shipped chains use OpenCode Go with free overflow models. If you use another provider, edit `config/live/chains.json` before or after install.
+
+```json
+{
+  "roles": {
+    "coder": {
+      "rungs": ["your-provider/strong-coder", "your-provider/fast-coder"],
+      "steps": 180
+    }
+  }
+}
+```
+
+Each role takes one to four rungs. `steps` is a hard model-step cap for that role. The generator copies `chains.json` into agent frontmatter.
 
 ```bash
+opencode-gen-agents           # regenerate after editing chains.json
+opencode-gen-agents --check   # fail if agents drift from chains.json
+```
+
+Provider credentials belong in OpenCode's own auth and provider config. This repository never stores keys.
+
+## Verify
+
+```bash
+opencode-gen-agents --check
 python3 -m unittest discover -s tests -t .
 ```
 
-36 offline tests: rung ladder, health registry, critic family selection, generator drift, agent colors, dispatch whitelist, V2 config shape. Temp health/log paths, no network, no model calls.
+The installer runs the generator check and a ladder dry-run after it writes files.
 
-## Quick Verify
+## Files
 
-```bash
-opencode debug agents                    # 60 entries (55 TBRN + 5 builtins), no 'explore'
-opencode plugin list                     # agent-finished, session-archive, superpowers
-opencode-gen-agents --check
-# → "in sync: 55 agents match chains.json"
+```
+config/live/        agents, chains, AGENTS.md, opencode.json
+install/            installer
+lib/                health, ladder helpers, archive, notifications, budget
+plugins/            OpenCode V2 plugins
+scripts/            generator and ladder
+skills/             tbrn and stop-slop
+tests/              offline tests
+docs/               architecture, operations, troubleshooting
 ```
 
-## Limitations
+## Docs
 
-- OpenCode 2.2.0's `@` autocomplete shows no description for agents (only skills). Marvel codenames appear in Tab picker and Task list, not in `@`.
-- `opencode-validate-pins` distinguishes route-labelled models from catalog-resolved ones: catalog models are reported as `CATALOG` (unlabelled, not a violation), so only a genuine policy mismatch fails.
-- The GO worker (`scripts/opencode-worker`, `lib/classify.sh`, `lib/policy.py`) is legacy and not the current routing layer.
-- 21 shell tests in `tests/` (not present in this repo) test the legacy worker.
+- [SETUP.md](SETUP.md): install, provider setup, customization, troubleshooting.
+- [docs/architecture.md](docs/architecture.md): roles, dispatch flow, ladders, state.
+- [docs/operations.md](docs/operations.md): state files, budgets, archive, notifications, logs.
+- [docs/troubleshooting.md](docs/troubleshooting.md): common failures and checks.
+
+## Limits
+
+- One subagent runs at a time by design.
+- Model quality and rate limits decide how well the ladders work. Change the chains to match the providers you can use.
+- The archive plugin writes to a private git repository under `~/.local/share/session-archive/`. Remove `plugins/session-archive.js` if you do not want that.
+- Desktop notifications need `notify-send` on Linux. Remove `plugins/agent-finished.js` if you do not want them.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT. See [LICENSE](LICENSE). The bundled `stop-slop` skill is MIT and keeps its own attribution.

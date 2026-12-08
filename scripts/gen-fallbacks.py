@@ -4,8 +4,9 @@ rewritten on every run. Never edit generated files by hand.
 
     python3 scripts/gen-fallbacks.py [--out agents]
 
-Rung files: <role>.md, <role>-2.md, <role>-3.md, <role>-last.md
-Mastermind rungs are mode:primary (switch with Tab); all others subagent.
+Rung files: <role>.md, <role>-2.md, <role>-3.md, <role>-last.md, for one to
+four rungs. Mastermind rungs are mode:primary (switch with Tab); all others
+are subagents.
 """
 
 from __future__ import annotations
@@ -34,22 +35,20 @@ PLAN_WRITE = {
     "bash": "deny",
 }
 
-# Display names used in the agent picker and the Task tool. Every description
-# is branded "TBRN's <Title>. ..." so the setup is recognisable at a glance.
-# Marvel codenames appear in the description (Tab picker / Task list); @ menu
-# shows internal IDs only (v2.2.0 limitation — no agent subtext).
+# Display names used in the agent picker and the subagent list. Descriptions
+# read "TBRN's <Title>. <role description>".
 TITLES = {
-    "mastermind": "M.A.X.I.M. — Master Agent for Xecutive Intelligence & Management",
-    "planner": "S.T.R.A.T.E.G.I.S.T. — Systematic Task Roadmap & Action Tactician for Execution, Goals, Insights, & Sequenced Tracking",
-    "coder": "C.I.P.H.E.R. — Code Implementation & Programming Hierarchy Engine for Runtime",
-    "tester": "V.A.L.I.D.A.T.O.R. — Verification & Automated Logic Inspection Device for Accuracy & Test Output Review",
-    "debugger": "P.A.T.C.H. — Programmatic Analyzer for Troubleshooting & Code Healing",
-    "critic": "J.U.D.G.E. — Justified Unit & Design Guardian Evaluator",
-    "designer": "S.T.Y.L.I.S.T. — Surface Token & You-Centered Layout Interface System Transformer",
-    "copywriter": "I.N.K. — Information, Narrative, & Knowledge-Crafter",
-    "explorer": "S.C.O.U.T. — Search, Context, Overview, & Unstructured Terrain-Gatherer",
-    "code-reviewer": "G.U.A.R.D. — Git-level Unit & Architecture Refinement Directive",
-    "archiver": "L.O.G. — Local Output & Global-Memory Saver",
+    "mastermind": "Mastermind",
+    "planner": "Planner",
+    "coder": "Coder",
+    "tester": "Tester",
+    "debugger": "Debugger",
+    "critic": "Critic",
+    "designer": "Designer",
+    "copywriter": "Copywriter",
+    "explorer": "Explorer",
+    "code-reviewer": "Code Reviewer",
+    "archiver": "Archiver",
     "security-reviewer": "Security Reviewer",
     "final-verifier": "Final Verifier",
     "ui-reviewer": "UI Reviewer",
@@ -318,7 +317,8 @@ def describe(role: str, spec: dict) -> str:
     return json.dumps(f"TBRN's {TITLES[role]}. {spec['description']}")
 
 
-def frontmatter(role: str, suffix: str, model: str, spec: dict) -> str:
+def frontmatter(role: str, suffix: str, model: str, spec: dict,
+                steps: int | None = None) -> str:
     mode = "primary" if role == "mastermind" else "subagent"
     lines = ["---", f"description: {describe(role, spec)}", f"mode: {mode}",
              f'color: "{COLORS[role]}"']
@@ -328,6 +328,8 @@ def frontmatter(role: str, suffix: str, model: str, spec: dict) -> str:
     if suffix and role != "mastermind":
         lines.append("hidden: true")
     lines.append(f"model: {model}")
+    if steps:
+        lines.append(f"steps: {steps}")
     if "permission" in spec:
         lines.append("permission:")
         perm = spec["permission"]
@@ -347,19 +349,31 @@ def desired_files(chains: dict) -> dict[str, str]:
     files: dict[str, str] = {}
     for role, spec in ROLES.items():
         rungs = chains["roles"][role]["rungs"]
-        if not 3 <= len(rungs) <= 4:
-            raise ValueError(f"{role}: need 3-4 rungs, got {len(rungs)}")
-        # Positional suffixes, but -last is always the final rung.
-        suffixes = (["", "-2", "-3", "-last"] if len(rungs) == 4
-                    else ["", "-2", "-last"])
+        steps = chains["roles"][role].get("steps")
+        if steps is not None and (not isinstance(steps, int) or steps < 5):
+            raise ValueError(f"{role}: steps must be an integer >= 5, got {steps!r}")
+        if not 1 <= len(rungs) <= 4:
+            raise ValueError(f"{role}: need 1-4 rungs, got {len(rungs)}")
+        suffixes = {
+            4: ["", "-2", "-3", "-last"],
+            3: ["", "-2", "-last"],
+            2: ["", "-last"],
+            1: [""],
+        }[len(rungs)]
         for i, model in enumerate(rungs):
             body = spec["prompt"]
-            if i == len(rungs) - 1:
+            if len(rungs) > 1 and i == len(rungs) - 1:
                 body += ("\nNOTE: you are the LAST RESORT rung. Your output will be "
                          "verified by the tester or critic before it is accepted. "
                          "Keep it small and checkable.\n")
+            if steps:
+                body += (f"\nSTEP BUDGET: hard limit {steps} model steps per request. "
+                         "At the limit the harness disables tools and asks for a summary. "
+                         "Before you reach it, write CHECKPOINT.md with files changed, "
+                         "tests/evidence, and what remains, so a fresh session can continue. "
+                         "Never skip verification or fake a report to save steps.\n")
             files[f"{role}{suffixes[i]}.md"] = (
-                frontmatter(role, suffixes[i], model, spec) + body)
+                frontmatter(role, suffixes[i], model, spec, steps) + body)
     return files
 
 

@@ -1,184 +1,151 @@
 {
-  "_comment": "Single source of truth for all role model chains. IDs re-verified against `opencode models` (2026-11-04, OpenCode 2.2.5): every entry present and active. OpenCode Go ($X/5h quota pools) is the primary lane; free NIM/Groq/opencode-free rungs are the overflow. Ordering is per-role as specified by the user. chains -> generated agents/* via scripts/gen-fallbacks.py. Do not edit generated files by hand.",
+  "_comment": "Role fallback chains. The order is the order models run. Edit the rungs for the providers you use. chains.json -> generated agents via scripts/gen-fallbacks.py. Never edit generated files by hand.",
   "last_resort": [
     "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
     "mistral/codestral-2508",
     "google/gemini-2.5-flash"
   ],
-  "_last_resort_comment": "Global floor, tried IN ORDER after a role's own rungs are exhausted and before the mastermind takes over. 2026-11-04: nvidia_secondary and opencode/free Nemotron routes are NOT used (user rule) - the NIM lane is nvidia/. Primary is free; codestral and gemini-2.5-flash are the paid safety nets.",
+  "_last_resort_comment": "Tried in order after a role's rungs fail, before the mastermind takes over.",
   "families": {
-    "_comment": "Critic and code-reviewer must differ BY FAMILY from EVERY model in author_models (coder, debugger, takeovers). Scope is critic + code-reviewer only (AGENTS.md names the critic; security-reviewer and final-verifier intentionally reuse author families because they verify mechanically - commands, tests, secret scans - rather than judging code the authors wrote). Only the Nemotron group is merged (explicit user rule: Nemotron NIM and Nemotron Zen are one family); every other model is its own family. Both provider spellings are listed so family() resolves nvidia and nvidia_secondary routes to the same family.",
+    "_comment": "critic and code-reviewer must differ by family from every model in author_models. Nemotron NIM and Zen count as one family; every other model is its own family. security-reviewer and final-verifier are exempt because they verify mechanically.",
     "nemotron": [
       "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
-      "nvidia_secondary/nvidia/nemotron-3-ultra-550b-a55b",
       "opencode/nemotron-3-ultra-free",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/nemotron-3.5-super-vl-free",
       "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
-      "nvidia_secondary/nvidia/nemotron-3.5-lightning-30b-a3b"
+      "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
     ]
   },
   "roles": {
     "mastermind": {
-      "label": "Mastermind",
-      "mode": "primary",
       "rungs": [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/glm-5.3-flash",
         "opencode-go/mimo-v2.6-flash",
         "nvidia/deepseek-ai/deepseek-v4.1-flash"
-      ],
-      "_flag": "2026-11-04: Go plan. deepseek first (tool-call loop), glm + mimo spread the other quota pools, NIM deepseek as free overflow."
+      ]
     },
     "planner": {
-      "label": "Analyst/Planner",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/glm-5.3-flash",
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/mimo-v2.6-pro",
         "nvidia/z-ai/glm-5.3-flash"
       ],
-      "_flag": "2026-11-04: rung 3 was GLM-5.3; replaced with mimo-v2.6-pro so the ladder has three distinct families (glm, deepseek, mimo). NIM has no plain glm-5.3 - overflow uses glm-5.3-flash."
+      "steps": 80
     },
     "coder": {
-      "label": "Coder",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/glm-5.3",
         "opencode-go/mimo-v2.6-flash",
         "opencode/deepseek-v4.1-flash-free"
       ],
-      "_flag": "2026-11-18: rung 2 upgraded to full glm-5.3 (was glm-5.3-flash) per user request. deepseek -> glm-5.3 -> mimo -> opencode free deepseek."
+      "steps": 180
     },
     "tester": {
-      "label": "Tester",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/glm-5.3-flash",
         "opencode-go/qwen3.8-flash",
         "opencode/mimo-v2.6-flash-free"
       ],
-      "_flag": "2026-11-04: mimo first (terminal output parsing), qwen third, opencode free mimo as overflow."
+      "steps": 80
     },
     "debugger": {
-      "label": "Debugger",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/minimax-m3.1-flash",
         "opencode-go/glm-5.3-flash",
         "opencode-go/longcat-2.0",
         "nvidia/z-ai/glm-5.3-flash"
       ],
-      "_flag": "2026-11-04: rung 3 was GLM-5.3 (duplicate family of rung 2); replaced with longcat-2.0 - 1M context for large logs and tracebacks. Overflow GLM on NIM is glm-5.3-flash."
+      "steps": 60
     },
     "critic": {
-      "label": "Critic",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/glm-5.3-flash",
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/deepseek-v4.1-flash",
         "opencode/nemotron-3.5-super-vl-free"
       ],
-      "_flag": "2026-11-07b: user cost call - claude haiku is out (small Go bucket). Every rung reads images, verified with a real screenshot: glm-5.3-flash -> mimo-v2.6-flash -> deepseek-v4.1-flash -> free nemotron-super-vl. Rungs 1-3 are author families by design; ladder.py --pick-critic skips any rung whose family matches the actual author_models, and rung 4 is always non-author, so independence is enforced per turn rather than by chain composition."
+      "steps": 80
     },
     "designer": {
-      "label": "Designer",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/glm-5.3-flash",
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/mimo-v2.6-flash",
         "opencode/glm-5.3-flash-free"
       ],
-      "_flag": "2026-11-04: deepseek-v4.1-flash is treated as vision-capable per the user; all rungs remain image-capable. Free overflow is the real opencode/glm-5.3-flash-free ID."
+      "steps": 60
     },
     "copywriter": {
-      "label": "Copywriter",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/glm-5.3-flash",
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/deepseek-v4.1-flash",
         "google/gemini-3.8-flash"
       ],
-      "_flag": "2026-11-07b: haiku removed for cost; mimo-v2.6-flash takes rung 2. glm -> mimo -> deepseek -> gemini. There is no free Gemini 3.8 variant in the registry; google/gemini-3.8-flash is the proven route."
+      "steps": 80
     },
     "explorer": {
-      "label": "Repository Explorer",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/longcat-2.0",
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/deepseek-v4.1-flash",
         "nvidia/nvidia/nemotron-3-ultra-550b-a55b"
       ],
-      "_flag": "2026-11-04: longcat-2.0 first for its 1M context (grep/scan heavy work). Overflow Nemotron is the nvidia/ route - no nvidia_secondary, no opencode free."
+      "steps": 80
     },
     "code-reviewer": {
-      "label": "Code Reviewer",
-      "mode": "subagent",
       "rungs": [
         "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
         "google/gemini-3.8-flash",
         "opencode-go/qwen3.8-flash",
         "mistral/codestral-2508"
       ],
-      "_flag": "2026-11-07b: haiku removed (cost). nemotron first (reliable, free, deep), gemini second (flaky on 11-04: 503 then a >4min hang), qwen3.8-flash third (non-author family, cheap), codestral floor."
+      "steps": 60
     },
     "archiver": {
-      "label": "Archiver + GitHub",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/qwen3.8-flash",
         "opencode-go/glm-5.3-flash"
       ],
-      "_flag": "2026-11-04: 3-rung by design. No free/overflow rung on purpose: archiver handles commit and push state, so it stays on the paid Go lane (secrets never leave quota-protected providers)."
+      "steps": 30
     },
     "security-reviewer": {
-      "label": "Security Reviewer",
-      "mode": "subagent",
       "rungs": [
         "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
         "opencode-go/glm-5.3-flash",
         "opencode-go/mimo-v2.6-pro"
       ],
-      "_flag": "2026-11-04: user-prescribed chain. Rung 3 was GLM-5.3 (banned); mimo-v2.6-pro is the user's first alternative. Rung 1 (most used) is a free independent family."
+      "steps": 60
     },
     "final-verifier": {
-      "label": "Final Verifier",
-      "mode": "subagent",
       "rungs": [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/mimo-v2.6-flash",
         "opencode-go/glm-5.3-flash"
       ],
-      "_flag": "2026-11-04: user-prescribed 3-rung chain. Mechanical verification (re-runs acceptance commands), so the critic family rule is deliberately not applied."
+      "steps": 80
     },
     "ui-reviewer": {
-      "label": "UI Reviewer",
-      "mode": "subagent",
       "rungs": [
         "opencode/nemotron-3.5-super-vl-free",
         "opencode-go/glm-5.3-flash",
         "opencode-go/minimax-m3"
       ],
-      "_flag": "2026-11-04: all three image-capable. Rung 1 is the free vision model; rung 3 is minimax-m3 because opencode-go has no gemini-3.8-flash (registry check)."
+      "steps": 50
     },
     "general": {
-      "label": "General Purpose",
-      "mode": "subagent",
       "rungs": [
         "opencode/mimo-v2.6-flash-free",
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/glm-5.3-flash"
       ],
-      "_flag": "2026-11-04: free opencode mimo first, then Go deepseek/glm. 3-rung by design. Groq was tried and dropped: 7000 ITPM free-tier cap rejects this system prompt (13.2K tokens) with a live 400."
+      "steps": 80
     }
   }
 }

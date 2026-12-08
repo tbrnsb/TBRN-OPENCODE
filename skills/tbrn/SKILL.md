@@ -48,12 +48,14 @@ down for 10 minutes, then the next rung, then `last_resort`, then take over.
 ## 4. Caps
 
 Max 3 debug loops per issue. Max 3 critic rounds; pass is 9/10. Ask the user when a
-requirement is ambiguous.
+requirement is ambiguous. Each subagent also has a hard step budget in
+`chains.json`. At the cap, write `CHECKPOINT.md` and continue in a fresh session.
 
 ## 5. Record
 
-Keep `~/.orchestrator/STATE.md` current, including `author_models`. Log dispatches
-with `lib/log-rung.py`.
+Keep `.orchestrator/STATE.md` current in the project, including `author_models`.
+Dispatch logging is automatic. Call `lib/log-rung.py` only when the automatic
+line is missing.
 
 ## 6. Report
 

@@ -60,9 +60,9 @@ applies: `coder-2`, then `coder-3` (if present), then `coder-last`, then
 ## Testing the ladder without burning models
 
 ```bash
-python3 ~/.config/opencode/scripts/ladder.py --dry-run general
-python3 ~/.config/opencode/scripts/ladder.py --dry-run coder
-python3 ~/.config/opencode/scripts/ladder.py --pick-critic ~/.orchestrator/STATE.md
+python3 ~/.config/opencode/lib/ladder.py --dry-run general
+python3 ~/.config/opencode/lib/ladder.py --dry-run coder
+python3 ~/.config/opencode/lib/ladder.py --pick-critic .orchestrator/STATE.md
 ```
 
 Set `MODEL_HEALTH_FILE` and `RUNG_LOG_FILE` to temp paths so a test cannot mark real

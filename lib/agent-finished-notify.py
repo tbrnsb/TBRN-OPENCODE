@@ -2,8 +2,8 @@
 """agent-finished-notify.py <sessionID> — notify-send when an agent finishes.
 
 Called by ~/.config/opencode/plugins/agent-finished.js on terminal execution
-events (`session.execution.succeeded` / `.failed` on v2.2.5; `session.idle`
-on older builds). Reads the OpenCode DB READ-ONLY, resolves the session's
+events (`session.execution.succeeded` / `.failed`; `session.idle` on older
+builds). Reads the OpenCode DB READ-ONLY, resolves the session's
 agent name, duration and token consumption, and emits:
 
     "<agent-name> has finished in <time>, consuming <tokens>"
@@ -21,8 +21,10 @@ Exit codes: 0 = handled (notified or deliberately skipped), 1 = error.
 Diagnostics go to stderr; nothing is printed on stdout.
 """
 
+import fcntl
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -30,6 +32,10 @@ import time
 
 DB_PATH = os.path.expanduser("~/.local/share/opencode/opencode.db")
 STATE_PATH = os.path.expanduser("~/.cache/tbrn.oc-plugin/notified.json")
+RUNG_LOG = os.environ.get(
+    "RUNG_LOG_FILE",
+    os.path.expanduser("~/.config/opencode/lib/rung-log.jsonl"),
+)
 MAX_IDLE_MS = 10 * 60 * 1000  # ignore replayed idle events for stale sessions
 
 
@@ -87,10 +93,10 @@ def _table_exists(con, name):
 def session_info(session_id):
     con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     try:
-        # OpenCode moved live session rows to `session_v2` on 2026-10-28
-        # (v2.2.0+): the old `session` table stops receiving new rows. Prefer
-        # `session_v2` and fall back to `session` for older databases.
+        # OpenCode stores live session rows in `session_v2`. Prefer it and
+        # fall back to `session` for older databases.
         row = None
+        table = None
         for table in ("session_v2", "session"):
             if not _table_exists(con, table):
                 continue
@@ -102,6 +108,29 @@ def session_info(session_id):
             ).fetchone()
             if row:
                 break
+        model = None
+        outcome = None
+        if table == "session_v2" and row:
+            extra = con.execute(
+                "SELECT model, idle_outcome FROM session_v2 WHERE id = ?",
+                (session_id,),
+            ).fetchone()
+            if extra:
+                model, outcome = extra
+        round_start = None
+        if row:
+            # The latest user message marks the start of this follow-up round.
+            # Without it, a 16-round session would report its whole age as one
+            # dispatch duration. Old V1 databases may lack session_message.
+            try:
+                r = con.execute(
+                    "SELECT max(time_created) FROM session_message "
+                    "WHERE session_id = ? AND type = 'user'",
+                    (session_id,),
+                ).fetchone()
+                round_start = r[0] if r else None
+            except sqlite3.Error:
+                round_start = None
     finally:
         con.close()
     if not row:
@@ -114,7 +143,55 @@ def session_info(session_id):
         "created": tc or 0,
         "updated": tu or 0,
         "tokens": tokens,
+        "model": model,
+        "outcome": outcome,
+        "round_start": round_start or tc or 0,
     }
+
+
+def log_rung(session_id, info):
+    """Append one rung-log line per completed subagent round.
+
+    This is the automatic replacement for a manual `log-rung.py` call, so the
+    ladder has data even when the mastermind forgets to log a dispatch.
+    """
+    agent = info.get("agent") or ""
+    if not agent:
+        return
+    base = re.sub(r"-(last|2|3)$", "", agent)
+    model = info.get("model")
+    if isinstance(model, str):
+        try:
+            model = json.loads(model)
+        except json.JSONDecodeError:
+            model = {"id": model}
+    model_id = (model or {}).get("id") if isinstance(model, dict) else None
+    provider = (model or {}).get("providerID") if isinstance(model, dict) else None
+    if model_id and provider:
+        model_id = f"{provider}/{model_id}"
+    outcome = (info.get("outcome") or "ok").lower()
+    outcome = {"succeeded": "ok", "failed": "fail", "interrupted": "fail"}.get(
+        outcome, outcome
+    )
+    rec = {
+        "ts": int(time.time()),
+        "role": base,
+        "rung": agent,
+        "model": model_id or "unknown",
+        "outcome": outcome,
+        "ms": max(0, info["updated"] - info["round_start"]),
+        "session": session_id,
+    }
+    try:
+        os.makedirs(os.path.dirname(RUNG_LOG), exist_ok=True)
+        with open(RUNG_LOG, "a", encoding="utf-8") as fh:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    except OSError as e:
+        print(f"[agent-finished] rung-log write failed: {e}", file=sys.stderr)
 
 
 def main():
@@ -142,6 +219,10 @@ def main():
         return 0  # already notified for this exact state
     state[session_id] = info["updated"]
     save_state(state)
+
+    # One rung-log line per completed subagent round, so the ladder actually
+    # has data even when the mastermind forgets the manual log call.
+    log_rung(session_id, info)
 
     duration_ms = max(0, info["updated"] - info["created"])
     msg = (f"{info['agent']} has finished in {fmt_duration(duration_ms)}, "

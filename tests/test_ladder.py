@@ -45,8 +45,14 @@ class SuffixTests(unittest.TestCase):
     def test_three_rungs_has_no_dash3(self):
         self.assertEqual(ladder.suffixes_for(3), ["", "-2", "-last"])
 
+    def test_two_rungs(self):
+        self.assertEqual(ladder.suffixes_for(2), ["", "-last"])
+
+    def test_one_rung(self):
+        self.assertEqual(ladder.suffixes_for(1), [""])
+
     def test_other_counts_rejected(self):
-        for n in (0, 1, 2, 5, 6):
+        for n in (0, 5, 6):
             with self.assertRaises(ValueError):
                 ladder.suffixes_for(n)
 
@@ -54,8 +60,7 @@ class SuffixTests(unittest.TestCase):
 class FamilyTests(unittest.TestCase):
     def test_both_nemotron_spellings_are_one_family(self):
         primary = ladder.family("nvidia/nvidia/nemotron-3-ultra-550b-a55b", CHAINS)
-        secondary = ladder.family(
-            "nvidia_secondary/nvidia/nemotron-3-ultra-550b-a55b", CHAINS)
+        secondary = ladder.family("opencode/nemotron-3-ultra-free", CHAINS)
         self.assertEqual(primary, "nemotron")
         self.assertEqual(primary, secondary)
 
@@ -115,10 +120,12 @@ class ParseAuthorModelsTests(unittest.TestCase):
         self.assertEqual(ladder.parse_author_models(path), ["opencode/x-y"])
 
     def test_real_state_file_parses(self):
-        state = pathlib.Path.home() / ".orchestrator" / "STATE.md"
-        if not state.exists():
-            self.skipTest("no ~/.orchestrator/STATE.md")
-        models = ladder.parse_author_models(str(state))
+        path = self.state(
+            "### author_models\n"
+            "- opencode/deepseek-v4.1-flash-free\n"
+            "- nvidia/nvidia/nemotron-3-ultra-550b-a55b\n")
+        models = ladder.parse_author_models(path)
+        self.assertEqual(len(models), 2)
         for m in models:
             self.assertRegex(m, ladder.MODEL_TOKEN.pattern)
 
@@ -281,6 +288,13 @@ class GeneratorTests(unittest.TestCase):
                 continue
             for suffix in ladder.suffixes_for(len(spec["rungs"]))[1:]:
                 self.assertIn(f"{role}{suffix}", hidden)
+
+    def test_step_caps_are_emitted(self):
+        self.gen("--out", str(self.tmp))
+        coder = (self.tmp / "coder.md").read_text()
+        self.assertIn(f"steps: {CHAINS['roles']['coder']['steps']}", coder)
+        self.assertIn("STEP BUDGET", coder)
+        self.assertNotIn("steps:", (self.tmp / "mastermind.md").read_text())
 
     def test_three_rung_role_has_no_dash3_file(self):
         self.gen("--out", str(self.tmp))

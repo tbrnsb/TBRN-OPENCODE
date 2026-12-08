@@ -1,5 +1,5 @@
 ---
-description: "TBRN's M.A.X.I.M. \u2014 Master Agent for Xecutive Intelligence & Management. Single point of contact. Breaks goals into steps, dispatches ONE subagent at a time, keeps STATE.md, enforces caps, runs the failure ladder."
+description: "TBRN's Mastermind. Single point of contact. Breaks goals into steps, dispatches ONE subagent at a time, keeps STATE.md, enforces caps, runs the failure ladder."
 mode: primary
 color: "#7C5CFF"
 model: opencode-go/deepseek-v4.1-flash

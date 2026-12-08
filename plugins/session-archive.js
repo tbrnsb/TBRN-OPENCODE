@@ -23,11 +23,9 @@
  *     the user's session; failures are logged to stderr only.
  *   - Cleanup aborts the event subscription when the plugin unloads.
  *
- * Event names (verified against v2.2.5 with a diagnostic plugin, 2026-11-01):
- * v2.2.5 emits `session.execution.succeeded` / `session.execution.failed` /
- * `session.execution.interrupted` when a run ends. It does NOT emit
- * `session.idle` any more (kept in the set so older binaries still work) —
- * a filter on `session.idle` alone means this plugin never fires on v2.2.5.
+ * Event names: OpenCode V2 emits `session.execution.succeeded` /
+ * `session.execution.failed` / `session.execution.interrupted` when a run
+ * ends. `session.idle` is kept for older builds.
  *
  * Env:
  *   SESSION_ARCHIVE=0        disable entirely
@@ -50,7 +48,7 @@ const TERMINAL_EVENTS = new Set([
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
-  "session.idle", // legacy (< 2.2.5) name, kept for backward compatibility
+  "session.idle", // older builds, kept for compatibility
 ]);
 
 // sessionID -> timeout handle. Keeps one child per session at most.

@@ -36,12 +36,16 @@ SUFFIXES = ["", "-2", "-3", "-last"]
 
 
 def suffixes_for(count: int) -> list[str]:
-    """Rung file suffixes for a 3- or 4-rung role (last rung is always -last)."""
+    """Rung file suffixes for a 1- to 4-rung role (last rung is always -last)."""
     if count == 4:
         return list(SUFFIXES)
     if count == 3:
         return ["", "-2", "-last"]
-    raise ValueError(f"need 3-4 rungs, got {count}")
+    if count == 2:
+        return ["", "-last"]
+    if count == 1:
+        return [""]
+    raise ValueError(f"need 1-4 rungs, got {count}")
 
 
 def load_chains() -> dict:

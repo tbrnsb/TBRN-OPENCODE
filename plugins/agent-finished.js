@@ -7,11 +7,9 @@
  *
  *   "<agent-name> has finished in <time>, consuming <tokens>"
  *
- * Event names (verified against v2.2.5 with a diagnostic plugin, 2026-11-01):
- * v2.2.5 emits `session.execution.succeeded` / `session.execution.failed` /
- * `session.execution.interrupted` when a run ends. It does NOT emit
- * `session.idle` any more (kept in the set so older binaries still work) —
- * a filter on `session.idle` alone means this plugin never fires on v2.2.5.
+ * Event names: OpenCode V2 emits `session.execution.succeeded` /
+ * `session.execution.failed` / `session.execution.interrupted` when a run
+ * ends. `session.idle` is kept for older builds.
  *
  * All guards (subagent-only, stale-replay skip, dedupe per session state)
  * live in the python script — this adapter only decides WHEN to invoke it.
@@ -37,7 +35,7 @@ const SCRIPT = path.join(os.homedir(), ".local", "bin", "agent-finished-notify.p
 const TERMINAL_EVENTS = new Set([
   "session.execution.succeeded",
   "session.execution.failed",
-  "session.idle", // legacy (< 2.2.5) name, kept for backward compatibility
+  "session.idle", // older builds, kept for compatibility
 ]);
 
 function enabled() {

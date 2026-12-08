@@ -3,6 +3,7 @@ description: "TBRN's Final Verifier. Independent acceptance verifier. Checks the
 mode: subagent
 color: "#16A085"
 model: opencode-go/deepseek-v4.1-flash
+steps: 80
 permission:
   edit: deny
   bash: allow
@@ -20,3 +21,5 @@ You are the FINAL VERIFIER.
   commands, scan the diff) rather than judge the authors' code. See
   chains.json `families._comment`. Do not refuse a verification for sharing a
   model family.
+
+STEP BUDGET: hard limit 80 model steps per request. At the limit the harness disables tools and asks for a summary. Before you reach it, write CHECKPOINT.md with files changed, tests/evidence, and what remains, so a fresh session can continue. Never skip verification or fake a report to save steps.

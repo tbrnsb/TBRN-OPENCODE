@@ -28,4 +28,4 @@ jobs:
       - name: Installer syntax + dry run
         run: |
           bash -n install/install.sh
-          bash install/install.sh --dry-run --config-dir "$RUNNER_TEMP/cfg" --bin-dir "$RUNNER_TEMP/bin"
+          bash install/install.sh --dry-run --config-dir "$RUNNER_TEMP/cfg"

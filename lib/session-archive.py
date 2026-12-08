@@ -1,44 +1,21 @@
 #!/usr/bin/env python3
 """
-Archive OpenCode sessions to ONE private git repo, per-project subfolders.
+Archive OpenCode sessions to one private git repository.
 
-Reads the OpenCode SQLite database READ-ONLY and writes one Markdown file per
-session, text-only (no tool calls, no tool output), chronologically ordered.
+Reads the OpenCode SQLite database read-only and writes one Markdown file per
+top-level session, text-only and chronologically ordered.
 
-Layout — a single git repository (`sulav-global-sessions`) holds everything;
-per-project content is a subfolder of it (REPO_TO_SUBFOLDER):
+    opencode-sessions/
+    ├── sessions/YYYY/MM/*.md
+    ├── <project>/sessions/YYYY/MM/*.md   (optional, see REPO_TO_SUBFOLDER)
+    ├── DISPATCHES.md
+    └── agents-issue/ISSUES.md
 
-    sulav-global-sessions/                      <- git root (git ops, cwd)
-    ├── sessions/YYYY/MM/*.md                   <- global sessions
-    ├── daily-companion/sessions/YYYY/MM/*.md
-    ├── runner-audio-app/sessions/YYYY/MM/*.md
-    ├── opencode-global-orchestrator/sessions/YYYY/MM/*.md
-    ├── DISPATCHES.md                           <- shared, repo root only
-    └── agents-issue/ISSUES.md                  <- shared, repo root only
+Subagent sessions get one line in DISPATCHES.md. Sessions with errors also get
+a block in ISSUES.md. Both appends are idempotent per session ID.
 
-Git root and content root are deliberately different paths: `git_root()` is
-the only directory a git command ever runs in, `content_dir()` is where a
-logical repo's transcripts land.
-
-Security model — two independent layers, because a leak here is permanent:
-  1. Only `text` parts are read. Tool output is never touched, so the 91% of
-     transcript bulk that contained command output cannot leak.
-  2. Every rendered line passes through SECRET_PATTERNS. Anything matching is
-     replaced with a redaction marker before it ever reaches disk.
-
-Routing:
-  Own directory wins. When a session's launch directory is uninformative
-  (GSD launches subagents from $HOME), the parent session's repo is inherited.
-  Content-frequency scoring was tried and rejected — see resolve_repo_full.
-
-Subagent sessions (parent_id set) do NOT get their own transcript file: one
-file + one `chore: archive` commit per Task dispatch produced 61+ commits of
-churn in sulav-global-sessions alone. Instead one line is appended to
-DISPATCHES.md at the SINGLE archive repo root (shared by every project), plus
-— when the session shows errors — a detail block in agents-issue/ISSUES.md,
-also at that one root. Neither is committed here; the parent session's own
-`git add -A && commit && push` sweeps them in. Both appends are idempotent
-per session id, because session.idle fires repeatedly.
+Security: only text parts are read. Tool output never reaches disk. Every
+rendered line passes through SECRET_PATTERNS before it is written.
 
 Usage:
   session-archive.py backfill [--limit N] [--dry-run] [--force]
@@ -50,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -64,48 +42,25 @@ ARCHIVE_ROOT = Path(
     os.environ.get("SESSION_ARCHIVE_ROOT") or (Path.home() / ".local/share/session-archive")
 )
 
-# project_id (from the `project` table) -> logical repo name. A fallback only:
-# project_id changes when a repo moves, so paths are the primary signal.
-PROJECT_ID_TO_REPO = {
-    "8d4d68382bebd47df9f32185b7e659fc31559003": "daily-companion-sessions",
-    "f050d1d283e9c1f4401c6ffb3c20176f18d25077": "opencode-global-orchestrator-sessions",
-}
-GLOBAL_REPO = "sulav-global-sessions"
+# Optional project_id -> logical repo mapping. Project IDs change when a repo
+# moves, so path prefixes are the primary signal.
+PROJECT_ID_TO_REPO = {}
+GLOBAL_REPO = "opencode-sessions"
 
-# The archive is ONE git repo; the four former per-project repos are now
-# subfolders of it. Routing still names logical repos (the "-sessions"
-# spellings above) because every GLOBAL_REPO comparison in this file is a
-# comparison of those names — only the on-disk destination changed.
-GIT_REPO = "sulav-global-sessions"
+# One git repository holds everything. A project can live in a subfolder by
+# adding an entry here; unknown names fall back to the repo root.
+GIT_REPO = "opencode-sessions"
 REPO_TO_SUBFOLDER = {
-    "daily-companion-sessions": "daily-companion",
-    "runner-audio-app-sessions": "runner-audio-app",
-    "opencode-global-orchestrator-sessions": "opencode-global-orchestrator",
-    "sulav-global-sessions": "",  # global sessions stay at the repo root
+    "opencode-sessions": "",
 }
 
-# Both current and pre-2026-10-05 paths are listed so historical sessions and
-# sessions in a moved repo both route correctly.
-DIRECTORY_PREFIX_TO_REPO = {
-    str(Path.home() / "Projects/runner_audio_app"): "runner-audio-app-sessions",
-    str(Path.home() / "runner_audio_app"): "runner-audio-app-sessions",
-    str(Path.home() / "Projects/opencode-global-orchestrator"): "opencode-global-orchestrator-sessions",
-    str(Path.home() / "opencode-global-orchestrator"): "opencode-global-orchestrator-sessions",
-    str(Path.home() / "Documents/flutter_application_1"): "daily-companion-sessions",
-    str(Path.home() / "Documents/dc-scrub"): "daily-companion-sessions",
-    # ui-ux-pro-max-skill deliberately absent: no sessions repo exists, so its
-    # sessions fall through to global rather than inventing a destination.
-}
+# Optional directory prefixes. Add a project path when you want its sessions
+# grouped under REPO_TO_SUBFOLDER. Empty by default: every session lands in
+# the root `sessions/` folder.
+DIRECTORY_PREFIX_TO_REPO = {}
 
-# Project path markers used to attribute a session by its task prompt.
-# dc-scrub is the scrubbed public mirror of the same product, so it maps to
-# the same sessions repo as the dev repo.
-PROMPT_MARKERS_TO_REPO = {
-    "flutter_application_1": "daily-companion-sessions",
-    "dc-scrub": "daily-companion-sessions",
-    "opencode-global-orchestrator": "opencode-global-orchestrator-sessions",
-    "runner_audio_app": "runner-audio-app-sessions",
-}
+# Optional task-prompt markers, used only when the directory is ambiguous.
+PROMPT_MARKERS_TO_REPO = {}
 
 # An idle can fire before the first message is persisted; archiving then would
 # write a transcript stub a later turn has to overwrite.
@@ -603,14 +558,11 @@ def session_filename(conn: sqlite3.Connection, row, session_id: str) -> str:
 
 
 # ── Subagent dispatch logging ──────────────────────────────────────────────
-# A subagent session (parent_id set) used to get the same treatment as a
-# parent: one transcript file plus one `chore: archive ses_...` commit. That
-# produced 61+ commits in sulav-global-sessions, nearly all of them a single
-# Task dispatch. Subagents are logged as one line in DISPATCHES.md instead,
-# and the parent session's own commit sweeps the append in.
+# A subagent session (parent_id set) does not get its own transcript file.
+# It is logged as one line in DISPATCHES.md, and the parent session's commit
+# sweeps the append in.
 
-# Error indicators, measured against the live DB (2026-10-10, 483 sessions,
-# 79 subagent) rather than guessed:
+# Error indicators, checked against real session data rather than guessed:
 #
 #   Structured, high confidence:
 #     part.data: {"type":"tool","tool":"bash","state":{"status":"error",
@@ -655,7 +607,7 @@ ISSUE_HEADER = (
 
 
 def fmt_dispatch_ts(ms: int | None) -> str:
-    """Minute-precision UTC stamp for log lines: 2026-10-09T16:20Z."""
+    """Minute-precision UTC stamp for log lines: YYYY-MM-DDTHH:MMZ."""
     if not ms:
         return "unknown"
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
@@ -666,8 +618,11 @@ def fetch_session_tools(conn: sqlite3.Connection, session_id: str) -> list[str]:
     seen: list[str] = []
     sc = _session_schema_for(conn, session_id)
     if sc["v2"]:
+        # V2 keeps tool calls in `session_part` (type='tool'), not inside the
+        # assistant message body. Reading only the message content logged
+        # "tools: none" for every dispatch.
         rows = conn.execute(
-            "SELECT data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq ASC",
+            "SELECT data FROM session_part WHERE session_id = ? AND type = 'tool' ORDER BY ordinal ASC",
             (session_id,),
         ).fetchall()
         for r in rows:
@@ -675,12 +630,26 @@ def fetch_session_tools(conn: sqlite3.Connection, session_id: str) -> list[str]:
                 data = json.loads(r["data"]) or {}
             except (json.JSONDecodeError, TypeError):
                 continue
-            for item in data.get("content") or []:
-                if not isinstance(item, dict) or item.get("type") != "tool":
+            name = data.get("name")
+            if name and name not in seen:
+                seen.append(name)
+        if not seen:
+            # Older V2 rows may still carry tool items in assistant content.
+            rows = conn.execute(
+                "SELECT data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq ASC",
+                (session_id,),
+            ).fetchall()
+            for r in rows:
+                try:
+                    data = json.loads(r["data"]) or {}
+                except (json.JSONDecodeError, TypeError):
                     continue
-                name = item.get("name")
-                if name and name not in seen:
-                    seen.append(name)
+                for item in data.get("content") or []:
+                    if not isinstance(item, dict) or item.get("type") != "tool":
+                        continue
+                    name = item.get("name")
+                    if name and name not in seen:
+                        seen.append(name)
     else:
         rows = conn.execute(
             """
@@ -934,21 +903,20 @@ def append_once(path: Path, session_id: str, text: str, header: str) -> bool:
     raises rather than being truncated: silent data loss is worse than a
     failed archive.
     """
-    try:
-        existing = path.read_text(encoding="utf-8")
-        if session_id in existing:
-            return False
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if existing:
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(text)
-        else:
-            path.write_text(header + text, encoding="utf-8")
-        return True
-    except FileNotFoundError:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(header + text, encoding="utf-8")
-        return True
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+", encoding="utf-8") as fh:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        try:
+            fh.seek(0)
+            existing = fh.read()
+            if session_id in existing:
+                return False
+            fh.write(text if existing else header + text)
+            fh.flush()
+            os.fsync(fh.fileno())
+            return True
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def log_dispatch(conn: sqlite3.Connection, row, repo_name: str, session_id: str) -> int:
@@ -1072,12 +1040,20 @@ def archive_one(session_id: str, push: bool) -> int:
         # the subfolders are not repos, so a cwd there would fail or, worse,
         # pick up an unrelated enclosing repository.
         repo = git_root()
+        repo.mkdir(parents=True, exist_ok=True)
+        if not (repo / ".git").exists():
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(["git", "add", "-A"], cwd=repo, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # git commit exits 1 when nothing is staged: the expected no-op case.
         subprocess.run(["git", "commit", "-q", "-m", f"chore: archive {session_id}"],
                        cwd=repo, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        remote = subprocess.run(["git", "remote"], cwd=repo, check=False,
+                                capture_output=True, text=True)
+        if not remote.stdout.strip():
+            return 0  # local-only archive until a remote is configured
         r = subprocess.run(["git", "push", "-q"], cwd=repo, check=False,
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -1247,7 +1223,7 @@ def main() -> int:
         print(f"  parent    {row['parent_id'] or '(none)'}")
         print(f"  -> repo   {repo}  (via {reason})")
         # Content root, relative to the archive root: shows the subfolder the
-        # transcript will land in ("sulav-global-sessions/opencode-global-...").
+        # transcript will land in ("opencode-sessions/opencode-global-...").
         print(f"  -> path   {content_dir(repo).relative_to(ARCHIVE_ROOT).as_posix()}")
         print(f"  -> git    {git_root().relative_to(ARCHIVE_ROOT).as_posix()}/")
         return 0

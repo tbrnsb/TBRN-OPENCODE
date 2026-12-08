@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """
-log-agent-issue.py — record a failed dispatch with full ladder pathway into
-the sulav-global-sessions agents-issue log.
+log-agent-issue.py — record a failed dispatch and its full ladder pathway in
+the agents-issue log.
 
-This is the ORCHESTRATOR-side complement to the worker's automatic error
-detection. The worker logs what the session's messages show (models/tools/
-errors); this script logs what the LADDER decided (which rungs were tried,
-health transitions, cooldown state) — information only the orchestrator has.
+The archive script records what a session's messages show. This script records
+what the ladder decided: which rungs were tried, the health transitions, and
+the final outcome.
 
 Usage:
     python3 ~/.config/opencode/lib/log-agent-issue.py \
@@ -17,7 +16,7 @@ Usage:
         --notes "chain exhausted; mastermind (agent) took over"
 
 Environment:
-    AGENT_ISSUE_REPO   defaults to ~/.local/share/session-archive/sulav-global-sessions
+    AGENT_ISSUE_REPO   defaults to ~/.local/share/session-archive/opencode-sessions
     AGENT_ISSUE_PUSH   set to "0" to skip git push (default: push)
 """
 
@@ -30,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_DEFAULT = Path.home() / ".local" / "share" / "session-archive" / "sulav-global-sessions"
+REPO_DEFAULT = Path.home() / ".local" / "share" / "session-archive" / "opencode-sessions"
 ISSUES_FILE = "agents-issue/ISSUES.md"
 
 def redact(text: str) -> str:

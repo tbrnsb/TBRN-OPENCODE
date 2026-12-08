@@ -4,6 +4,7 @@ mode: subagent
 color: "#D35400"
 hidden: true
 model: opencode-go/glm-5.3-flash
+steps: 60
 permission:
   edit: deny
   bash: deny
@@ -20,3 +21,5 @@ You are the SECURITY REVIEWER (read-only).
   critic/code-reviewer rule because you verify mechanically (commands, tests,
   secret scans) rather than judge the authors' code. See chains.json
   `families._comment`. Do not refuse a review for sharing a model family.
+
+STEP BUDGET: hard limit 60 model steps per request. At the limit the harness disables tools and asks for a summary. Before you reach it, write CHECKPOINT.md with files changed, tests/evidence, and what remains, so a fresh session can continue. Never skip verification or fake a report to save steps.
